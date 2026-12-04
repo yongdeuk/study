@@ -461,23 +461,34 @@
   }
 
   .tool-btns {
-    position: fixed; top: 12px; right: 14px; z-index: 50;
-    display: flex; gap: 8px; opacity: .35; transition: opacity .2s;
+    position: fixed; top: 16px; right: 18px; z-index: 50;
+    display: flex; gap: 4px; padding: 5px;
+    background: color-mix(in srgb, var(--surface) 78%, transparent);
+    border: 1px solid var(--border); border-radius: 999px;
+    box-shadow: 0 4px 18px rgba(0,0,0,.08);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    opacity: .55; transition: opacity .25s;
   }
   .tool-btns:hover, .tool-btns:focus-within { opacity: 1; }
   .tool-btn {
-    width: 36px; height: 36px; border-radius: 50%;
-    border: 1px solid var(--border); background: var(--surface); color: var(--ink-soft);
-    font-size: 17px; line-height: 1; cursor: pointer; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    height: 48px; min-width: 48px; padding: 0 16px 0 14px;
+    border: 0; border-radius: 999px; background: transparent; color: var(--ink);
+    font: 600 16px/1 inherit; font-family: inherit; cursor: pointer;
+    transition: background .15s, transform .1s;
   }
-  .tool-btn:active { transform: scale(.94); }
+  .tool-btn:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+  .tool-btn:active { transform: scale(.95); }
+  .tool-btn:focus-visible { outline: 2px solid var(--line-study); outline-offset: 1px; }
+  .tool-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .tool-btn + .tool-btn { border-left: 1px solid transparent; }
   body.idle .tool-btns { opacity: 0; pointer-events: none; }
   body.idle { cursor: none; }
 </style>
 
 <div class="tool-btns">
-  <button type="button" class="tool-btn" id="btn-theme" aria-label="다크 모드 전환" title="다크 모드 (D)">🌙</button>
-  <button type="button" class="tool-btn" id="btn-full" aria-label="전체화면" title="전체화면 (F)">⛶</button>
+  <button type="button" class="tool-btn" id="btn-theme" aria-label="다크 모드 전환" title="다크 모드 (D)"><span class="ico"></span><span class="lbl"></span></button>
+  <button type="button" class="tool-btn" id="btn-full" aria-label="전체화면" title="전체화면 (F)"><span class="ico"></span><span class="lbl"></span></button>
 </div>
 
 <div class="board">
@@ -1114,9 +1125,21 @@
     var t = root.getAttribute('data-theme');
     return t ? t === 'dark' : mq.matches;
   }
+  var ICON = {
+    moon: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
+    sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>',
+    expand: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+    shrink: '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>'
+  };
+  function paint(btn, icon, label, tip) {
+    btn.querySelector('.ico').innerHTML = ICON[icon];
+    btn.querySelector('.lbl').textContent = label;
+    btn.title = tip;
+    btn.setAttribute('aria-label', tip);
+  }
   function paintTheme() {
-    themeBtn.textContent = isDark() ? '☀️' : '🌙';
-    themeBtn.title = isDark() ? '라이트 모드 (D)' : '다크 모드 (D)';
+    if (isDark()) paint(themeBtn, 'sun', '라이트', '라이트 모드 (D)');
+    else paint(themeBtn, 'moon', '다크', '다크 모드 (D)');
   }
   function setTheme(t) {
     root.setAttribute('data-theme', t);
@@ -1138,7 +1161,11 @@
       if (req) req.call(el);
     }
   }
-  function paintFull() { fullBtn.textContent = fsEl() ? '✕' : '⛶'; fullBtn.title = fsEl() ? '전체화면 종료 (F)' : '전체화면 (F)'; }
+  function paintFull() {
+    if (fsEl()) paint(fullBtn, 'shrink', '종료', '전체화면 종료 (F)');
+    else paint(fullBtn, 'expand', '전체화면', '전체화면 (F)');
+  }
+  paintFull();
   fullBtn.addEventListener('click', toggleFull);
   document.addEventListener('fullscreenchange', paintFull);
   document.addEventListener('webkitfullscreenchange', paintFull);
