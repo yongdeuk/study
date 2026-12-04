@@ -474,7 +474,7 @@
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
     height: 48px; min-width: 48px; padding: 0 16px 0 14px;
     border: 0; border-radius: 999px; background: transparent; color: var(--ink);
-    font: 600 16px/1 inherit; font-family: inherit; cursor: pointer;
+    font-size: 16px; font-weight: 600; line-height: 1; font-family: inherit; cursor: pointer; text-decoration: none;
     transition: background .15s, transform .1s;
   }
   .tool-btn:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
@@ -487,6 +487,7 @@
 </style>
 
 <div class="tool-btns">
+  <a class="tool-btn" id="btn-board" href="board.html" title="전자칠판 자료실" aria-label="전자칠판 자료실"><span class="ico"><svg viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg></span><span class="lbl">자료실</span></a>
   <button type="button" class="tool-btn" id="btn-theme" aria-label="다크 모드 전환" title="다크 모드 (D)"><span class="ico"></span><span class="lbl"></span></button>
   <button type="button" class="tool-btn" id="btn-full" aria-label="전체화면" title="전체화면 (F)"><span class="ico"></span><span class="lbl"></span></button>
 </div>
