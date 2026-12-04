@@ -459,7 +459,26 @@
   .meal-dot.on {
     background: var(--line-meal);
   }
+
+  .tool-btns {
+    position: fixed; top: 12px; right: 14px; z-index: 50;
+    display: flex; gap: 8px; opacity: .35; transition: opacity .2s;
+  }
+  .tool-btns:hover, .tool-btns:focus-within { opacity: 1; }
+  .tool-btn {
+    width: 36px; height: 36px; border-radius: 50%;
+    border: 1px solid var(--border); background: var(--surface); color: var(--ink-soft);
+    font-size: 17px; line-height: 1; cursor: pointer; padding: 0;
+  }
+  .tool-btn:active { transform: scale(.94); }
+  body.idle .tool-btns { opacity: 0; pointer-events: none; }
+  body.idle { cursor: none; }
 </style>
+
+<div class="tool-btns">
+  <button type="button" class="tool-btn" id="btn-theme" aria-label="다크 모드 전환" title="다크 모드 (D)">🌙</button>
+  <button type="button" class="tool-btn" id="btn-full" aria-label="전체화면" title="전체화면 (F)">⛶</button>
+</div>
 
 <div class="board">
   <div class="page">
@@ -1083,4 +1102,64 @@
 
   render();
   setInterval(render, 1000);
+
+/* ---- 다크 모드 / 전체화면 ---- */
+(function () {
+  var root = document.documentElement;
+  var themeBtn = document.getElementById('btn-theme');
+  var fullBtn = document.getElementById('btn-full');
+  var mq = window.matchMedia('(prefers-color-scheme: dark)');
+  function saved() { try { return localStorage.getItem('theme'); } catch (e) { return null; } }
+  function isDark() {
+    var t = root.getAttribute('data-theme');
+    return t ? t === 'dark' : mq.matches;
+  }
+  function paintTheme() {
+    themeBtn.textContent = isDark() ? '☀️' : '🌙';
+    themeBtn.title = isDark() ? '라이트 모드 (D)' : '다크 모드 (D)';
+  }
+  function setTheme(t) {
+    root.setAttribute('data-theme', t);
+    try { localStorage.setItem('theme', t); } catch (e) {}
+    paintTheme();
+  }
+  if (saved()) root.setAttribute('data-theme', saved());
+  paintTheme();
+  mq.addEventListener && mq.addEventListener('change', function () { if (!saved()) paintTheme(); });
+  themeBtn.addEventListener('click', function () { setTheme(isDark() ? 'light' : 'dark'); });
+
+  function fsEl() { return document.fullscreenElement || document.webkitFullscreenElement; }
+  function toggleFull() {
+    if (fsEl()) {
+      (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    } else {
+      var el = root;
+      var req = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (req) req.call(el);
+    }
+  }
+  function paintFull() { fullBtn.textContent = fsEl() ? '✕' : '⛶'; fullBtn.title = fsEl() ? '전체화면 종료 (F)' : '전체화면 (F)'; }
+  fullBtn.addEventListener('click', toggleFull);
+  document.addEventListener('fullscreenchange', paintFull);
+  document.addEventListener('webkitfullscreenchange', paintFull);
+  if (!(root.requestFullscreen || root.webkitRequestFullscreen)) fullBtn.style.display = 'none';
+
+  document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var k = (e.key || '').toLowerCase();
+    if (k === 'd') themeBtn.click();
+    else if (k === 'f') toggleFull();
+  });
+
+  /* 전체화면에서는 마우스가 멈추면 버튼과 커서를 숨김 */
+  var idleTimer;
+  function wake() {
+    document.body.classList.remove('idle');
+    clearTimeout(idleTimer);
+    if (fsEl()) idleTimer = setTimeout(function () { document.body.classList.add('idle'); }, 3000);
+  }
+  document.addEventListener('mousemove', wake);
+  document.addEventListener('fullscreenchange', wake);
+  document.addEventListener('webkitfullscreenchange', wake);
+})();
 </script>
