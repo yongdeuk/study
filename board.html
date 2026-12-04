@@ -12,30 +12,29 @@
   :root[data-theme="dark"] { --bg:#16181c; --surface:#1b1d22; --ink:#e6e3da; --ink-soft:#9c9fa4; --border:#2a2c31; --accent:#8993bd; --danger:#bd8579; }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--ink); font-family: system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; font-size:20px; }
-  .wrap { max-width:1200px; margin:0 auto; padding:24px; }
-  header { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:20px; }
-  h1 { font-size:30px; margin:0; flex:1; }
-  a.back, button { font:inherit; }
-  .btn { border:1px solid var(--border); background:var(--surface); color:var(--ink); border-radius:12px; padding:12px 18px; cursor:pointer; text-decoration:none; min-height:48px; display:inline-flex; align-items:center; }
+  .wrap { max-width:1200px; margin:0 auto; padding:20px 24px 40px; }
+  header { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
+  h1 { font-size:28px; margin:0; flex:1; min-width:200px; }
+  .btn { font:inherit; font-weight:600; border:1px solid var(--border); background:var(--surface); color:var(--ink); border-radius:999px; padding:0 20px; height:52px; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; gap:8px; }
   .btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
   .btn.danger { color:var(--danger); }
-  .btn:active { transform:scale(.97); }
-  .drop { border:3px dashed var(--border); border-radius:20px; background:var(--surface); padding:40px 20px; text-align:center; color:var(--ink-soft); transition:.15s; }
+  .btn.sm { height:44px; padding:0 16px; }
+  .btn:active { transform:scale(.96); }
+  .drop { border:3px dashed var(--border); border-radius:20px; background:var(--surface); padding:34px 20px; text-align:center; color:var(--ink-soft); transition:.15s; }
   .drop.over { border-color:var(--accent); color:var(--ink); }
-  .drop strong { display:block; font-size:26px; color:var(--ink); margin-bottom:8px; }
-  .bar { display:flex; gap:12px; align-items:center; margin:16px 0; flex-wrap:wrap; }
-  .bar input { font:inherit; padding:10px 14px; border-radius:10px; border:1px solid var(--border); background:var(--surface); color:var(--ink); min-height:48px; }
+  .drop strong { display:block; font-size:24px; color:var(--ink); margin-bottom:6px; }
+  .bar { display:flex; gap:10px; align-items:center; margin:14px 0; flex-wrap:wrap; }
+  .bar input { font:inherit; padding:0 16px; height:52px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--ink); }
   .bar input[type=search] { flex:1; min-width:200px; }
-  .prog { margin-top:12px; font-size:18px; color:var(--ink-soft); text-align:left; }
-  .prog div { margin:4px 0; }
-  .prog progress { width:100%; height:10px; }
+  .prog { margin-top:12px; font-size:17px; color:var(--ink-soft); text-align:left; }
+  .prog progress { width:100%; height:10px; display:block; }
   ul.files { list-style:none; padding:0; margin:0; display:grid; gap:10px; }
-  li.file { display:flex; align-items:center; gap:14px; background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:12px 16px; }
+  li.file { display:flex; align-items:center; gap:12px; background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:12px 16px; flex-wrap:wrap; }
   li.file .ico { font-size:30px; }
-  li.file .meta { flex:1; min-width:0; }
+  li.file .meta { flex:1; min-width:180px; }
   li.file .name { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   li.file .sub { font-size:16px; color:var(--ink-soft); }
-  .empty, .msg { text-align:center; color:var(--ink-soft); padding:30px; }
+  .msg { text-align:center; color:var(--ink-soft); padding:26px; }
   .msg.err { color:var(--danger); }
 </style>
 </head>
@@ -43,12 +42,13 @@
 <div class="wrap">
   <header>
     <h1>📚 전자칠판 자료실</h1>
+    <a class="btn" href="https://drive.google.com/drive/folders/10siMuUt2A-IUwKRYGxpwRq9sYAQYEAGn" target="_blank" rel="noopener">드라이브에서 열기</a>
     <a class="btn" href="index.html">현황판으로</a>
   </header>
 
   <div class="drop" id="drop">
     <strong>여기에 파일을 끌어다 놓으세요</strong>
-    PDF · 이미지 · 문서 (파일당 최대 200MB)<br><br>
+    PDF · 이미지 · 문서 · 영상 등 모든 파일<br><br>
     <button class="btn primary" id="pick" type="button">파일 선택</button>
     <input type="file" id="file" multiple hidden>
     <div class="prog" id="prog"></div>
@@ -64,93 +64,112 @@
   <ul class="files" id="list"></ul>
 </div>
 
-<script type="module">
-import { upload } from "https://esm.sh/@vercel/blob@2.9.0/client";
+<script>
+  // Apps Script 웹 앱 주소 (apps-script/Code.gs 를 배포한 뒤 여기에 넣는다)
+  var API = "";
 
-// 현황판과 같은 Vercel 주소를 쓴다. 같은 도메인에서 열면 빈 문자열로도 동작한다.
-const API = location.hostname.endsWith("github.io") ? "https://study-umber-mu.vercel.app" : "";
-const $ = (id) => document.getElementById(id);
-let files = [];
+  var $ = function (id) { return document.getElementById(id); };
+  var files = [];
 
-try { const t = localStorage.getItem("theme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch (e) {}
-try { $("pw").value = sessionStorage.getItem("boardPw") || ""; } catch (e) {}
-$("pw").addEventListener("input", () => { try { sessionStorage.setItem("boardPw", $("pw").value); } catch (e) {} });
+  try { var t = localStorage.getItem("theme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch (e) {}
+  try { $("pw").value = sessionStorage.getItem("boardPw") || ""; } catch (e) {}
+  $("pw").addEventListener("input", function () { try { sessionStorage.setItem("boardPw", $("pw").value); } catch (e) {} });
 
-function icon(n) {
-  const e = n.split(".").pop().toLowerCase();
-  if (e === "pdf") return "📕";
-  if (["png","jpg","jpeg","gif","webp"].includes(e)) return "🖼️";
-  if (["ppt","pptx"].includes(e)) return "📊";
-  if (["xls","xlsx","csv"].includes(e)) return "📈";
-  if (["hwp","hwpx","doc","docx","txt"].includes(e)) return "📄";
-  return "📎";
-}
-function size(b) { return b > 1048576 ? (b/1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b/1024)) + " KB"; }
-function esc(s) { return s.replace(/[&<>"]/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c])); }
-function say(t, err) { $("msg").textContent = t || ""; $("msg").className = "msg" + (err ? " err" : ""); }
-
-function render() {
-  const q = $("q").value.trim().toLowerCase();
-  const rows = files.filter((f) => f.name.toLowerCase().includes(q));
-  $("list").innerHTML = rows.map((f, i) => `
-    <li class="file">
-      <span class="ico">${icon(f.name)}</span>
-      <div class="meta"><div class="name">${esc(f.name)}</div>
-      <div class="sub">${size(f.size)} · ${new Date(f.uploadedAt).toLocaleString("ko-KR")}</div></div>
-      <a class="btn" href="${esc(f.url)}" target="_blank" rel="noopener">열기</a>
-      <a class="btn primary" href="${esc(f.url)}?download=1">다운로드</a>
-      <button class="btn danger" data-i="${files.indexOf(f)}" type="button">삭제</button>
-    </li>`).join("");
-  say(rows.length ? "" : (files.length ? "검색 결과가 없어요." : "아직 올린 자료가 없어요."));
-}
-
-async function load() {
-  try {
-    const r = await fetch(API + "/api/files");
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || r.status);
-    files = j.files; render();
-  } catch (e) { say("목록을 불러오지 못했어요: " + e.message, true); }
-}
-
-async function uploadAll(list) {
-  const pw = $("pw").value;
-  if (!pw) { say("먼저 비밀번호를 입력해 주세요.", true); $("pw").focus(); return; }
-  for (const f of list) {
-    const row = document.createElement("div");
-    row.innerHTML = `${esc(f.name)}<progress max="100" value="0"></progress>`;
-    $("prog").appendChild(row);
-    try {
-      await upload(`board/${Date.now()}/${f.name}`, f, {
-        access: "public", handleUploadUrl: API + "/api/blob-upload", clientPayload: pw, multipart: f.size > 20 * 1048576,
-        onUploadProgress: (p) => { row.querySelector("progress").value = p.percentage; },
-      });
-      row.remove();
-    } catch (e) { row.textContent = f.name + " — 실패: " + e.message; row.className = "msg err"; }
+  function icon(n) {
+    var e = n.split(".").pop().toLowerCase();
+    if (e === "pdf") return "📕";
+    if (["png","jpg","jpeg","gif","webp"].indexOf(e) >= 0) return "🖼️";
+    if (["ppt","pptx"].indexOf(e) >= 0) return "📊";
+    if (["xls","xlsx","csv"].indexOf(e) >= 0) return "📈";
+    if (["mp4","mov","webm"].indexOf(e) >= 0) return "🎞️";
+    if (["hwp","hwpx","doc","docx","txt"].indexOf(e) >= 0) return "📄";
+    return "📎";
   }
+  function size(b) { b = Number(b) || 0; return b > 1048576 ? (b/1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b/1024)) + " KB"; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]; }); }
+  function say(t, err) { $("msg").textContent = t || ""; $("msg").className = "msg" + (err ? " err" : ""); }
+  function call(params) {
+    var qs = Object.keys(params).map(function (k) { return k + "=" + encodeURIComponent(params[k]); }).join("&");
+    return fetch(API + "?" + qs).then(function (r) { return r.json(); }).then(function (j) { if (j.error) throw new Error(j.error); return j; });
+  }
+
+  function render() {
+    var q = $("q").value.trim().toLowerCase();
+    var rows = files.filter(function (f) { return f.name.toLowerCase().indexOf(q) >= 0; });
+    $("list").innerHTML = rows.map(function (f) {
+      return '<li class="file"><span class="ico">' + icon(f.name) + '</span>' +
+        '<div class="meta"><div class="name">' + esc(f.name) + '</div>' +
+        '<div class="sub">' + size(f.size) + ' · ' + new Date(f.updated).toLocaleString("ko-KR") + '</div></div>' +
+        '<a class="btn sm" href="https://drive.google.com/file/d/' + f.id + '/view" target="_blank" rel="noopener">열기</a>' +
+        '<a class="btn sm primary" href="https://drive.google.com/uc?export=download&id=' + f.id + '">다운로드</a>' +
+        '<button class="btn sm danger" data-id="' + f.id + '" type="button">삭제</button></li>';
+    }).join("");
+    say(rows.length ? "" : (files.length ? "검색 결과가 없어요." : "아직 올린 자료가 없어요."));
+  }
+
+  function load() {
+    if (!API) { say("저장소가 아직 연결되지 않았어요. (board.html 의 API 주소를 설정해 주세요)", true); return; }
+    say("불러오는 중…");
+    call({ action: "list" }).then(function (j) { files = j.files; render(); })
+      .catch(function (e) { say("목록을 불러오지 못했어요: " + e.message, true); });
+  }
+
+  // 구글이 준 이어 올리기 주소로 파일을 조각내어 직접 올린다. (조각은 256KB의 배수)
+  function putChunks(url, file, onProgress) {
+    var CHUNK = 8 * 1024 * 1024, total = file.size;
+    function step(start) {
+      if (total === 0) return fetch(url, { method: "PUT" });
+      var end = Math.min(start + CHUNK, total);
+      return fetch(url, {
+        method: "PUT",
+        headers: { "Content-Range": "bytes " + start + "-" + (end - 1) + "/" + total },
+        body: file.slice(start, end)
+      }).then(function (r) {
+        if (r.status === 308) { onProgress(end / total * 100); return step(end); }
+        if (r.ok) { onProgress(100); return; }
+        throw new Error("업로드 실패 (" + r.status + ")");
+      });
+    }
+    return step(0);
+  }
+
+  function uploadAll(list) {
+    var pw = $("pw").value;
+    if (!API) { say("저장소가 아직 연결되지 않았어요.", true); return; }
+    if (!pw) { say("먼저 비밀번호를 입력해 주세요.", true); $("pw").focus(); return; }
+    var chain = Promise.resolve();
+    list.forEach(function (f) {
+      chain = chain.then(function () {
+        var row = document.createElement("div");
+        row.innerHTML = esc(f.name) + '<progress max="100" value="0"></progress>';
+        $("prog").appendChild(row);
+        return call({ action: "init", pw: pw, name: f.name, size: f.size, mime: f.type || "application/octet-stream", origin: location.origin })
+          .then(function (j) { return putChunks(j.url, f, function (p) { row.querySelector("progress").value = p; }); })
+          .then(function () { row.remove(); })
+          .catch(function (e) { row.textContent = f.name + " — 실패: " + e.message; row.className = "msg err"; });
+      });
+    });
+    chain.then(load);
+  }
+
+  $("pick").onclick = function () { $("file").click(); };
+  $("file").onchange = function (e) { uploadAll(Array.prototype.slice.call(e.target.files)); e.target.value = ""; };
+  $("refresh").onclick = load;
+  $("q").oninput = render;
+  var drop = $("drop");
+  ["dragenter","dragover"].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.add("over"); }); });
+  ["dragleave","drop"].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.remove("over"); }); });
+  drop.addEventListener("drop", function (e) { uploadAll(Array.prototype.slice.call(e.dataTransfer.files)); });
+
+  $("list").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-id]"); if (!b) return;
+    var f = files.filter(function (x) { return x.id === b.dataset.id; })[0];
+    if (!$("pw").value) { say("삭제하려면 비밀번호를 입력해 주세요.", true); return; }
+    if (!confirm("'" + f.name + "' 파일을 삭제할까요?")) return;
+    call({ action: "del", id: f.id, pw: $("pw").value }).then(load).catch(function (e) { say(e.message, true); });
+  });
+
   load();
-}
-
-$("pick").onclick = () => $("file").click();
-$("file").onchange = (e) => { uploadAll([...e.target.files]); e.target.value = ""; };
-$("refresh").onclick = load;
-$("q").oninput = render;
-const drop = $("drop");
-["dragenter","dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
-["dragleave","drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
-drop.addEventListener("drop", (e) => uploadAll([...e.dataTransfer.files]));
-
-$("list").addEventListener("click", async (e) => {
-  const b = e.target.closest("button[data-i]"); if (!b) return;
-  const f = files[b.dataset.i];
-  if (!$("pw").value) { say("삭제하려면 비밀번호를 입력해 주세요.", true); return; }
-  if (!confirm(`'${f.name}' 파일을 삭제할까요?`)) return;
-  const r = await fetch(API + "/api/files", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: f.url, password: $("pw").value }) });
-  if (!r.ok) { say((await r.json()).error || "삭제 실패", true); return; }
-  load();
-});
-
-load();
 </script>
 </body>
 </html>
