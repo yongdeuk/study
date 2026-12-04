@@ -20,18 +20,23 @@
   .btn.danger { color:var(--danger); }
   .btn.sm { height:44px; padding:0 16px; }
   .btn:active { transform:scale(.96); }
-  .drop { border:3px dashed var(--border); border-radius:18px; background:var(--surface); padding:14px 20px; text-align:center; color:var(--ink-soft); transition:.15s; display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:wrap; }
-  .drop.over { border-color:var(--accent); color:var(--ink); }
+  .layout { display:grid; grid-template-columns:minmax(0,1fr) 380px; gap:24px; align-items:start; }
+  .side { position:sticky; top:14px; display:grid; gap:14px; }
+  @media (max-width:1000px) { .layout { grid-template-columns:1fr; } .side { position:static; } }
+  .where { display:flex; align-items:center; gap:12px; flex-wrap:wrap; background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:8px 14px; margin-bottom:16px; }
+  .where .pin { font-weight:700; color:var(--ink-soft); font-size:17px; white-space:nowrap; }
+  .drop { border:3px dashed var(--border); border-radius:20px; background:var(--surface); padding:28px 18px; text-align:center; color:var(--ink-soft); transition:.15s; display:grid; gap:8px; justify-items:center; }
+  .drop.over { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 10%, var(--surface)); color:var(--ink); }
+  .drop .big { font-size:46px; line-height:1; }
   .drop strong { font-size:22px; color:var(--ink); }
-  .bar { display:flex; gap:10px; align-items:center; margin:14px 0; flex-wrap:wrap; }
-  .bar input { font:inherit; padding:0 16px; height:52px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--ink); }
-  .bar input[type=search] { flex:1; min-width:200px; }
-  .tasks { display:grid; gap:10px; margin-top:12px; }
-  .task { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:12px 16px; }
+  .drop .to { font-size:17px; }
+  .tasks { display:grid; gap:10px; }
+  .task { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:14px 16px; }
   .task .top { display:flex; justify-content:space-between; gap:12px; font-size:18px; }
   .task .top .n { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
-  .task .top .p { color:var(--ink-soft); white-space:nowrap; }
-  .task .track { height:12px; background:var(--border); border-radius:999px; overflow:hidden; margin-top:8px; }
+  .task .top .p { color:var(--ink-soft); white-space:nowrap; font-size:16px; }
+  .task .to { font-size:15px; color:var(--ink-soft); margin-top:4px; }
+  .task .track { height:14px; background:var(--border); border-radius:999px; overflow:hidden; margin-top:10px; }
   .task .fill { height:100%; width:0; background:var(--accent); border-radius:999px; transition:width .2s; }
   .task.dl .fill { width:40%; animation:slide 1.2s ease-in-out infinite; }
   .task.err .fill { background:var(--danger); width:100%; }
@@ -55,9 +60,9 @@
   .lock p { color:var(--ink-soft); margin:0 0 22px; font-size:18px; }
   .lock input { font:inherit; width:100%; height:56px; padding:0 20px; border-radius:999px; border:1px solid var(--border); background:var(--bg); color:var(--ink); text-align:center; margin-bottom:14px; }
   .lock .btn { width:100%; justify-content:center; height:56px; }
-  .crumbs { display:flex; align-items:center; gap:4px; flex-wrap:wrap; margin:6px 0 14px; font-size:20px; }
+  .crumbs { display:flex; align-items:center; gap:2px; flex-wrap:wrap; font-size:22px; flex:1; min-width:0; }
   .crumbs button { font:inherit; font-weight:600; border:0; background:transparent; color:var(--accent); cursor:pointer; padding:8px 10px; border-radius:10px; }
-  .crumbs button:last-child { color:var(--ink); cursor:default; }
+  .crumbs button:last-child { color:var(--ink); cursor:default; background:var(--bg); }
   .crumbs span { color:var(--ink-soft); }
   li.dir { cursor:pointer; }
   li.dir .name { font-weight:700; }
@@ -90,17 +95,28 @@
     <button class="btn" id="logout" type="button">잠금</button>
   </header>
 
-  <div class="crumbs" id="crumbs"></div>
+  <div class="layout">
+    <section class="main">
+      <div class="where">
+        <span class="pin">📍 현재 위치</span>
+        <div class="crumbs" id="crumbs"></div>
+        <button class="btn sm" id="up" type="button" hidden>⬆ 상위 폴더</button>
+      </div>
+      <div class="msg" id="msg"></div>
+      <ul class="dirs" id="dirs"></ul>
+      <ul class="files" id="list"></ul>
+    </section>
 
-  <div class="drop" id="drop">
-    <strong>여기에 파일을 끌어다 놓으면 이 폴더에 올라가요</strong>
-    PDF · 이미지 · 문서 · 영상 등 모든 파일
+    <aside class="side">
+      <div class="drop" id="drop">
+        <div class="big">⬆️</div>
+        <strong>파일을 여기에 끌어다 놓으세요</strong>
+        <span class="to" id="dropTo"></span>
+        <button class="btn primary" id="pick2" type="button">파일 선택</button>
+      </div>
+      <div class="tasks" id="prog"></div>
+    </aside>
   </div>
-  <div class="tasks" id="prog"></div>
-
-  <div class="msg" id="msg"></div>
-  <ul class="dirs" id="dirs"></ul>
-  <ul class="files" id="list"></ul>
 </div>
 
 <script>
@@ -169,6 +185,9 @@
       var last = i === data.path.length - 1;
       return (i ? "<span>›</span>" : "") + '<button type="button" data-go="' + p.id + '"' + (last ? " disabled" : "") + ">" + esc(p.name) + "</button>";
     }).join("");
+    var here = data.path.map(function (p) { return p.name; }).join(" › ");
+    $("up").hidden = data.path.length < 2;
+    $("dropTo").textContent = "올라가는 곳: " + here;
     var dirs = data.folders, fl = data.files;
     $("dirs").innerHTML = dirs.map(function (d) {
       return '<li class="file dir" data-go="' + d.id + '"><span class="ico">📁</span><div class="meta"><div class="name">' + esc(d.name) + '</div></div>' +
@@ -214,8 +233,9 @@
     if (go && !go.disabled && !e.target.closest("a")) { cur = go.dataset.go; load(); }
   });
 
+  $("up").onclick = function () { var p = data.path; if (p.length > 1) { cur = p[p.length - 2].id; load(); } };
   $("newdir").onclick = function () {
-    var name = prompt("새 폴더 이름");
+    var name = prompt("'" + data.path.map(function (p) { return p.name; }).join(" › ") + "' 안에 만들 새 폴더 이름");
     if (!name || !name.trim()) return;
     var p = { action: "mkdir", name: name.trim() }; if (cur) p.parent = cur;
     call(p).then(load).catch(function (e) { say(e.message, true); });
@@ -247,10 +267,10 @@
     return step(0);
   }
 
-  function task(name, cls) {
+  function task(name, cls, to) {
     var el = document.createElement("div");
     el.className = "task " + (cls || "");
-    el.innerHTML = '<div class="top"><span class="n">' + esc(name) + '</span><span class="p">준비 중…</span></div><div class="track"><div class="fill"></div></div>';
+    el.innerHTML = '<div class="top"><span class="n">' + esc(name) + '</span><span class="p">준비 중…</span></div>' + (to ? '<div class="to">' + esc(to) + '</div>' : "") + '<div class="track"><div class="fill"></div></div>';
     $("prog").appendChild(el);
     return {
       set: function (pct, text) { el.querySelector(".fill").style.width = pct + "%"; el.querySelector(".p").textContent = text; },
@@ -264,7 +284,7 @@
     var chain = Promise.resolve(), here = cur;
     list.forEach(function (f) {
       chain = chain.then(function () {
-        var t = task("⬆️ " + f.name);
+        var t = task("⬆️ " + f.name, "", "📂 " + data.path.map(function (p) { return p.name; }).join(" › "));
         var t0 = Date.now();
         var p = { action: "init", name: f.name, size: f.size, mime: f.type || "application/octet-stream", origin: location.origin };
         if (here) p.parent = here;
@@ -283,7 +303,7 @@
     });
     chain.then(load);
   }
-  $("pick").onclick = function () { $("file").click(); };
+  $("pick").onclick = $("pick2").onclick = function () { $("file").click(); };
   $("file").onchange = function (e) { uploadAll(Array.prototype.slice.call(e.target.files)); e.target.value = ""; };
   var drop = $("drop");
   ["dragenter","dragover"].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.add("over"); }); });
