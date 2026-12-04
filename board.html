@@ -12,7 +12,7 @@
   :root[data-theme="dark"] { --bg:#16181c; --surface:#1b1d22; --ink:#e6e3da; --ink-soft:#9c9fa4; --border:#2a2c31; --accent:#8993bd; --danger:#bd8579; }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--ink); font-family: system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; font-size:20px; }
-  .wrap { max-width:1200px; margin:0 auto; padding:20px 24px 40px; }
+  .wrap { max-width:2200px; margin:0 auto; padding:14px 28px 32px; }
   header { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
   h1 { font-size:28px; margin:0; flex:1; min-width:200px; }
   .btn { font:inherit; font-weight:600; border:1px solid var(--border); background:var(--surface); color:var(--ink); border-radius:999px; padding:0 20px; height:52px; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; gap:8px; }
@@ -20,15 +20,31 @@
   .btn.danger { color:var(--danger); }
   .btn.sm { height:44px; padding:0 16px; }
   .btn:active { transform:scale(.96); }
-  .drop { border:3px dashed var(--border); border-radius:20px; background:var(--surface); padding:34px 20px; text-align:center; color:var(--ink-soft); transition:.15s; }
+  .drop { border:3px dashed var(--border); border-radius:18px; background:var(--surface); padding:14px 20px; text-align:center; color:var(--ink-soft); transition:.15s; display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:wrap; }
   .drop.over { border-color:var(--accent); color:var(--ink); }
-  .drop strong { display:block; font-size:24px; color:var(--ink); margin-bottom:6px; }
+  .drop strong { font-size:22px; color:var(--ink); }
   .bar { display:flex; gap:10px; align-items:center; margin:14px 0; flex-wrap:wrap; }
   .bar input { font:inherit; padding:0 16px; height:52px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--ink); }
   .bar input[type=search] { flex:1; min-width:200px; }
-  .prog { margin-top:12px; font-size:17px; color:var(--ink-soft); text-align:left; }
-  .prog progress { width:100%; height:10px; display:block; }
-  ul.files { list-style:none; padding:0; margin:0; display:grid; gap:10px; }
+  .tasks { display:grid; gap:10px; margin-top:12px; }
+  .task { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:12px 16px; }
+  .task .top { display:flex; justify-content:space-between; gap:12px; font-size:18px; }
+  .task .top .n { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+  .task .top .p { color:var(--ink-soft); white-space:nowrap; }
+  .task .track { height:12px; background:var(--border); border-radius:999px; overflow:hidden; margin-top:8px; }
+  .task .fill { height:100%; width:0; background:var(--accent); border-radius:999px; transition:width .2s; }
+  .task.dl .fill { width:40%; animation:slide 1.2s ease-in-out infinite; }
+  .task.err .fill { background:var(--danger); width:100%; }
+  .task.err .p { color:var(--danger); }
+  .task.done .fill { background:#5c7f63; width:100%; animation:none; }
+  @keyframes slide { 0% { margin-left:-40%; } 100% { margin-left:100%; } }
+  ul.files { list-style:none; padding:0; margin:0; display:grid; gap:12px; grid-template-columns:repeat(auto-fill, minmax(min(100%, 460px), 1fr)); }
+  ul.dirs { list-style:none; padding:0; margin:0 0 16px; display:grid; gap:12px; grid-template-columns:repeat(auto-fill, minmax(min(100%, 230px), 1fr)); }
+  li.dir { position:relative; flex-direction:column; flex-wrap:nowrap; justify-content:center; text-align:center; min-height:150px; padding:18px 12px; gap:6px; }
+  li.dir .ico { font-size:52px; line-height:1; }
+  li.dir .meta { flex:none; min-width:0; width:100%; }
+  li.dir .name { font-size:26px; }
+  li.dir .rm { position:absolute; top:8px; right:8px; height:38px; padding:0 12px; font-size:15px; }
   li.file { display:flex; align-items:center; gap:12px; background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:12px 16px; flex-wrap:wrap; }
   li.file .ico { font-size:30px; }
   li.file .meta { flex:1; min-width:180px; }
@@ -45,6 +61,7 @@
   .crumbs span { color:var(--ink-soft); }
   li.dir { cursor:pointer; }
   li.dir .name { font-weight:700; }
+  li.dir:active { transform:scale(.98); }
   [hidden] { display:none !important; }
   .msg { text-align:center; color:var(--ink-soft); padding:26px; }
   .msg.err { color:var(--danger); }
@@ -78,12 +95,11 @@
   <div class="drop" id="drop">
     <strong>여기에 파일을 끌어다 놓으면 이 폴더에 올라가요</strong>
     PDF · 이미지 · 문서 · 영상 등 모든 파일
-    <div class="prog" id="prog"></div>
   </div>
-
-  <div class="bar"><input type="search" id="q" placeholder="이 폴더에서 이름 검색"></div>
+  <div class="tasks" id="prog"></div>
 
   <div class="msg" id="msg"></div>
+  <ul class="dirs" id="dirs"></ul>
   <ul class="files" id="list"></ul>
 </div>
 
@@ -153,21 +169,20 @@
       var last = i === data.path.length - 1;
       return (i ? "<span>›</span>" : "") + '<button type="button" data-go="' + p.id + '"' + (last ? " disabled" : "") + ">" + esc(p.name) + "</button>";
     }).join("");
-    var q = $("q").value.trim().toLowerCase();
-    var ok = function (x) { return x.name.toLowerCase().indexOf(q) >= 0; };
-    var dirs = data.folders.filter(ok), fl = data.files.filter(ok);
-    $("list").innerHTML = dirs.map(function (d) {
+    var dirs = data.folders, fl = data.files;
+    $("dirs").innerHTML = dirs.map(function (d) {
       return '<li class="file dir" data-go="' + d.id + '"><span class="ico">📁</span><div class="meta"><div class="name">' + esc(d.name) + '</div></div>' +
-        '<button class="btn sm danger" data-del="' + d.id + '" data-kind="폴더" type="button">삭제</button></li>';
-    }).join("") + fl.map(function (f) {
+        '<button class="btn sm danger rm" data-del="' + d.id + '" data-kind="폴더" type="button">삭제</button></li>';
+    }).join("");
+    $("list").innerHTML = fl.map(function (f) {
       return '<li class="file"><span class="ico">' + icon(f.name) + '</span>' +
         '<div class="meta"><div class="name">' + esc(f.name) + '</div>' +
         '<div class="sub">' + size(f.size) + ' · ' + new Date(f.updated).toLocaleString("ko-KR") + '</div></div>' +
         '<a class="btn sm" href="https://drive.google.com/file/d/' + f.id + '/view" target="_blank" rel="noopener">열기</a>' +
-        '<a class="btn sm primary" href="https://drive.google.com/uc?export=download&id=' + f.id + '">다운로드</a>' +
+        '<a class="btn sm primary" data-dl="' + f.id + '" href="https://drive.google.com/uc?export=download&id=' + f.id + '">다운로드</a>' +
         '<button class="btn sm danger" data-del="' + f.id + '" data-kind="파일" type="button">삭제</button></li>';
     }).join("");
-    say(dirs.length + fl.length ? "" : (data.folders.length + data.files.length ? "검색 결과가 없어요." : "이 폴더는 비어 있어요."));
+    say(dirs.length + fl.length ? "" : "이 폴더는 비어 있어요.");
   }
 
   function load() {
@@ -177,9 +192,16 @@
       .catch(function (e) { say("목록을 불러오지 못했어요: " + e.message, true); });
   }
   $("refresh").onclick = load;
-  $("q").oninput = render;
 
   document.addEventListener("click", function (e) {
+    var dl = e.target.closest("[data-dl]");
+    if (dl) {
+      // 구글이 내려받기 진행률을 페이지에 알려주지 않아서, 실제 전송은 브라우저가 처리하고 여기서는 요청 상태를 보여준다.
+      var nm = dl.closest("li").querySelector(".name").textContent;
+      var t = task("⬇️ " + nm, "dl"); t.text("다운로드 요청 중…");
+      setTimeout(function () { t.text("브라우저 다운로드 표시줄에서 진행률을 확인하세요"); }, 2500);
+      setTimeout(function () { t.done("요청 완료", 600); }, 9000);
+    }
     var del = e.target.closest("[data-del]");
     if (del) {
       e.stopPropagation();
@@ -200,33 +222,63 @@
   };
 
   /* ---- 업로드 (구글이 준 이어 올리기 주소로 조각내어 직접 올림) ---- */
+  function putChunk(url, blob, start, total, onLoaded) {
+    return new Promise(function (resolve, reject) {
+      var x = new XMLHttpRequest();
+      x.open("PUT", url);
+      if (total > 0) x.setRequestHeader("Content-Range", "bytes " + start + "-" + (start + blob.size - 1) + "/" + total);
+      x.upload.onprogress = function (e) { if (e.lengthComputable) onLoaded(e.loaded); };
+      x.onload = function () { resolve(x.status); };
+      x.onerror = function () { reject(new Error("네트워크 오류")); };
+      x.send(blob);
+    });
+  }
   function putChunks(url, file, onProgress) {
     var CHUNK = 8 * 1024 * 1024, total = file.size;
     function step(start) {
-      if (total === 0) return fetch(url, { method: "PUT" });
       var end = Math.min(start + CHUNK, total);
-      return fetch(url, { method: "PUT", headers: { "Content-Range": "bytes " + start + "-" + (end - 1) + "/" + total }, body: file.slice(start, end) })
-        .then(function (r) {
-          if (r.status === 308) { onProgress(end / total * 100); return step(end); }
-          if (r.ok) { onProgress(100); return; }
-          throw new Error("업로드 실패 (" + r.status + ")");
+      return putChunk(url, file.slice(start, end), start, total, function (loaded) { onProgress(start + loaded, total); })
+        .then(function (status) {
+          if (status === 308) return step(end);
+          if (status >= 200 && status < 300) { onProgress(total, total); return; }
+          throw new Error("업로드 실패 (" + status + ")");
         });
     }
     return step(0);
   }
+
+  function task(name, cls) {
+    var el = document.createElement("div");
+    el.className = "task " + (cls || "");
+    el.innerHTML = '<div class="top"><span class="n">' + esc(name) + '</span><span class="p">준비 중…</span></div><div class="track"><div class="fill"></div></div>';
+    $("prog").appendChild(el);
+    return {
+      set: function (pct, text) { el.querySelector(".fill").style.width = pct + "%"; el.querySelector(".p").textContent = text; },
+      text: function (t) { el.querySelector(".p").textContent = t; },
+      done: function (t, ms) { el.classList.add("done"); el.querySelector(".p").textContent = t; setTimeout(function () { el.remove(); }, ms || 2500); },
+      fail: function (t) { el.classList.add("err"); el.querySelector(".p").textContent = t; setTimeout(function () { el.remove(); }, 8000); }
+    };
+  }
+
   function uploadAll(list) {
     var chain = Promise.resolve(), here = cur;
     list.forEach(function (f) {
       chain = chain.then(function () {
-        var row = document.createElement("div");
-        row.innerHTML = esc(f.name) + '<progress max="100" value="0"></progress>';
-        $("prog").appendChild(row);
+        var t = task("⬆️ " + f.name);
+        var t0 = Date.now();
         var p = { action: "init", name: f.name, size: f.size, mime: f.type || "application/octet-stream", origin: location.origin };
         if (here) p.parent = here;
         return call(p)
-          .then(function (j) { return putChunks(j.url, f, function (v) { row.querySelector("progress").value = v; }); })
-          .then(function () { row.remove(); })
-          .catch(function (e) { row.textContent = f.name + " — 실패: " + e.message; row.className = "msg err"; });
+          .then(function (j) {
+            t0 = Date.now();
+            return putChunks(j.url, f, function (done, total) {
+              var pct = total ? Math.floor(done / total * 100) : 100;
+              var sec = (Date.now() - t0) / 1000, speed = sec > 0.5 ? done / sec : 0;
+              t.set(pct, pct + "% · " + size(done) + " / " + size(total) + (speed ? " · " + size(speed) + "/초" : ""));
+            });
+          })
+          .then(function () { t.done("올리기 완료"); })
+          .catch(function (e) { t.fail("실패: " + e.message); });
       });
     });
     chain.then(load);
