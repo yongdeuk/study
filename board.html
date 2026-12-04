@@ -34,46 +34,69 @@
   li.file .meta { flex:1; min-width:180px; }
   li.file .name { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   li.file .sub { font-size:16px; color:var(--ink-soft); }
+  .lock { max-width:440px; margin:12vh auto 0; background:var(--surface); border:1px solid var(--border); border-radius:24px; padding:36px 28px; text-align:center; }
+  .lock h1 { font-size:28px; margin:0 0 6px; flex:none; }
+  .lock p { color:var(--ink-soft); margin:0 0 22px; font-size:18px; }
+  .lock input { font:inherit; width:100%; height:56px; padding:0 20px; border-radius:999px; border:1px solid var(--border); background:var(--bg); color:var(--ink); text-align:center; margin-bottom:14px; }
+  .lock .btn { width:100%; justify-content:center; height:56px; }
+  .crumbs { display:flex; align-items:center; gap:4px; flex-wrap:wrap; margin:6px 0 14px; font-size:20px; }
+  .crumbs button { font:inherit; font-weight:600; border:0; background:transparent; color:var(--accent); cursor:pointer; padding:8px 10px; border-radius:10px; }
+  .crumbs button:last-child { color:var(--ink); cursor:default; }
+  .crumbs span { color:var(--ink-soft); }
+  li.dir { cursor:pointer; }
+  li.dir .name { font-weight:700; }
+  [hidden] { display:none !important; }
   .msg { text-align:center; color:var(--ink-soft); padding:26px; }
   .msg.err { color:var(--danger); }
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="lock" id="lock" hidden>
+  <h1>📚 전자칠판 자료실</h1>
+  <p>비밀번호를 입력해 주세요.</p>
+  <form id="lockForm">
+    <input type="password" id="pw" placeholder="비밀번호" autocomplete="current-password">
+    <button class="btn primary" type="submit" id="enter">들어가기</button>
+  </form>
+  <div class="msg" id="lockMsg"></div>
+  <p style="margin:6px 0 0;font-size:15px">한 번 입력하면 이 기기에서는 계속 유지돼요.</p>
+</div>
+
+<div class="wrap" id="app" hidden>
   <header>
     <h1>📚 전자칠판 자료실</h1>
-    <a class="btn" href="https://drive.google.com/drive/folders/10siMuUt2A-IUwKRYGxpwRq9sYAQYEAGn" target="_blank" rel="noopener">드라이브에서 열기</a>
+    <button class="btn" id="newdir" type="button">📁 새 폴더</button>
+    <button class="btn primary" id="pick" type="button">⬆️ 파일 올리기</button>
+    <input type="file" id="file" multiple hidden>
+    <button class="btn" id="refresh" type="button">새로고침</button>
     <a class="btn" href="index.html">현황판으로</a>
+    <button class="btn" id="logout" type="button">잠금</button>
   </header>
 
+  <div class="crumbs" id="crumbs"></div>
+
   <div class="drop" id="drop">
-    <strong>여기에 파일을 끌어다 놓으세요</strong>
-    PDF · 이미지 · 문서 · 영상 등 모든 파일<br><br>
-    <button class="btn primary" id="pick" type="button">파일 선택</button>
-    <input type="file" id="file" multiple hidden>
+    <strong>여기에 파일을 끌어다 놓으면 이 폴더에 올라가요</strong>
+    PDF · 이미지 · 문서 · 영상 등 모든 파일
     <div class="prog" id="prog"></div>
   </div>
 
-  <div class="bar">
-    <input type="search" id="q" placeholder="파일 이름 검색">
-    <input type="password" id="pw" placeholder="업로드·삭제 비밀번호" autocomplete="off">
-    <button class="btn" id="refresh" type="button">새로고침</button>
-  </div>
+  <div class="bar"><input type="search" id="q" placeholder="이 폴더에서 이름 검색"></div>
 
   <div class="msg" id="msg"></div>
   <ul class="files" id="list"></ul>
 </div>
 
 <script>
-  // Apps Script 웹 앱 주소 (apps-script/Code.gs 를 배포한 뒤 여기에 넣는다)
+  // Apps Script 웹 앱 주소 (apps-script/Code.gs 배포 주소)
   var API = "https://script.google.com/macros/s/AKfycbxlT1BXULr8AZWoj84efFV4swtAobFEZCfa8d9cM_48ggSIqEEzP06rifcQIKEROHH3/exec";
 
   var $ = function (id) { return document.getElementById(id); };
-  var files = [];
+  var pw = "";
+  var cur = null;       // 현재 폴더 ID (null = 최상위)
+  var data = { path: [], folders: [], files: [] };
 
   try { var t = localStorage.getItem("theme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch (e) {}
-  try { $("pw").value = sessionStorage.getItem("boardPw") || ""; } catch (e) {}
-  $("pw").addEventListener("input", function () { try { sessionStorage.setItem("boardPw", $("pw").value); } catch (e) {} });
 
   function icon(n) {
     var e = n.split(".").pop().toLowerCase();
@@ -88,88 +111,136 @@
   function size(b) { b = Number(b) || 0; return b > 1048576 ? (b/1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b/1024)) + " KB"; }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]; }); }
   function say(t, err) { $("msg").textContent = t || ""; $("msg").className = "msg" + (err ? " err" : ""); }
+
   function call(params) {
+    params.pw = pw;
     var qs = Object.keys(params).map(function (k) { return k + "=" + encodeURIComponent(params[k]); }).join("&");
-    return fetch(API + "?" + qs).then(function (r) { return r.json(); }).then(function (j) { if (j.error) throw new Error(j.error); return j; });
+    return fetch(API + "?" + qs).then(function (r) { return r.json(); }).then(function (j) {
+      if (j.error) {
+        if (j.error.indexOf("비밀번호") >= 0) lock("비밀번호가 바뀌었어요. 다시 입력해 주세요.");
+        throw new Error(j.error);
+      }
+      return j;
+    });
   }
 
+  /* ---- 비밀번호 잠금 ---- */
+  function lock(msg) {
+    pw = "";
+    try { localStorage.removeItem("boardPw"); } catch (e) {}
+    $("app").hidden = true; $("lock").hidden = false;
+    $("lockMsg").textContent = msg || ""; $("lockMsg").className = "msg" + (msg ? " err" : "");
+    $("pw").value = ""; $("pw").focus();
+  }
+  function unlock() {
+    $("lock").hidden = true; $("app").hidden = false;
+    try { localStorage.setItem("boardPw", pw); } catch (e) {}
+    cur = null; load();
+  }
+  function tryLogin(candidate, quiet) {
+    pw = candidate;
+    $("enter").disabled = true;
+    return call({ action: "auth" }).then(function () { unlock(); })
+      .catch(function (e) { if (!quiet) { $("lockMsg").textContent = e.message; $("lockMsg").className = "msg err"; } else lock(); })
+      .then(function () { $("enter").disabled = false; });
+  }
+  $("lockForm").addEventListener("submit", function (e) { e.preventDefault(); if ($("pw").value) tryLogin($("pw").value); });
+  $("logout").onclick = function () { if (confirm("잠글까요? 다음에 다시 비밀번호를 입력해야 해요.")) lock(); };
+
+  /* ---- 목록 ---- */
   function render() {
+    $("crumbs").innerHTML = data.path.map(function (p, i) {
+      var last = i === data.path.length - 1;
+      return (i ? "<span>›</span>" : "") + '<button type="button" data-go="' + p.id + '"' + (last ? " disabled" : "") + ">" + esc(p.name) + "</button>";
+    }).join("");
     var q = $("q").value.trim().toLowerCase();
-    var rows = files.filter(function (f) { return f.name.toLowerCase().indexOf(q) >= 0; });
-    $("list").innerHTML = rows.map(function (f) {
+    var ok = function (x) { return x.name.toLowerCase().indexOf(q) >= 0; };
+    var dirs = data.folders.filter(ok), fl = data.files.filter(ok);
+    $("list").innerHTML = dirs.map(function (d) {
+      return '<li class="file dir" data-go="' + d.id + '"><span class="ico">📁</span><div class="meta"><div class="name">' + esc(d.name) + '</div></div>' +
+        '<button class="btn sm danger" data-del="' + d.id + '" data-kind="폴더" type="button">삭제</button></li>';
+    }).join("") + fl.map(function (f) {
       return '<li class="file"><span class="ico">' + icon(f.name) + '</span>' +
         '<div class="meta"><div class="name">' + esc(f.name) + '</div>' +
         '<div class="sub">' + size(f.size) + ' · ' + new Date(f.updated).toLocaleString("ko-KR") + '</div></div>' +
         '<a class="btn sm" href="https://drive.google.com/file/d/' + f.id + '/view" target="_blank" rel="noopener">열기</a>' +
         '<a class="btn sm primary" href="https://drive.google.com/uc?export=download&id=' + f.id + '">다운로드</a>' +
-        '<button class="btn sm danger" data-id="' + f.id + '" type="button">삭제</button></li>';
+        '<button class="btn sm danger" data-del="' + f.id + '" data-kind="파일" type="button">삭제</button></li>';
     }).join("");
-    say(rows.length ? "" : (files.length ? "검색 결과가 없어요." : "아직 올린 자료가 없어요."));
+    say(dirs.length + fl.length ? "" : (data.folders.length + data.files.length ? "검색 결과가 없어요." : "이 폴더는 비어 있어요."));
   }
 
   function load() {
-    if (!API) { say("저장소가 아직 연결되지 않았어요. (board.html 의 API 주소를 설정해 주세요)", true); return; }
     say("불러오는 중…");
-    call({ action: "list" }).then(function (j) { files = j.files; render(); })
+    var params = { action: "list" }; if (cur) params.folder = cur;
+    return call(params).then(function (j) { data = j; cur = j.id === data.path[0].id ? null : j.id; render(); })
       .catch(function (e) { say("목록을 불러오지 못했어요: " + e.message, true); });
   }
+  $("refresh").onclick = load;
+  $("q").oninput = render;
 
-  // 구글이 준 이어 올리기 주소로 파일을 조각내어 직접 올린다. (조각은 256KB의 배수)
+  document.addEventListener("click", function (e) {
+    var del = e.target.closest("[data-del]");
+    if (del) {
+      e.stopPropagation();
+      var kind = del.dataset.kind, name = del.closest("li").querySelector(".name").textContent;
+      var msg = kind === "폴더" ? "'" + name + "' 폴더와 안의 모든 파일을 삭제할까요?" : "'" + name + "' 파일을 삭제할까요?";
+      if (confirm(msg)) call({ action: "del", id: del.dataset.del }).then(load).catch(function (er) { say(er.message, true); });
+      return;
+    }
+    var go = e.target.closest("[data-go]");
+    if (go && !go.disabled && !e.target.closest("a")) { cur = go.dataset.go; load(); }
+  });
+
+  $("newdir").onclick = function () {
+    var name = prompt("새 폴더 이름");
+    if (!name || !name.trim()) return;
+    var p = { action: "mkdir", name: name.trim() }; if (cur) p.parent = cur;
+    call(p).then(load).catch(function (e) { say(e.message, true); });
+  };
+
+  /* ---- 업로드 (구글이 준 이어 올리기 주소로 조각내어 직접 올림) ---- */
   function putChunks(url, file, onProgress) {
     var CHUNK = 8 * 1024 * 1024, total = file.size;
     function step(start) {
       if (total === 0) return fetch(url, { method: "PUT" });
       var end = Math.min(start + CHUNK, total);
-      return fetch(url, {
-        method: "PUT",
-        headers: { "Content-Range": "bytes " + start + "-" + (end - 1) + "/" + total },
-        body: file.slice(start, end)
-      }).then(function (r) {
-        if (r.status === 308) { onProgress(end / total * 100); return step(end); }
-        if (r.ok) { onProgress(100); return; }
-        throw new Error("업로드 실패 (" + r.status + ")");
-      });
+      return fetch(url, { method: "PUT", headers: { "Content-Range": "bytes " + start + "-" + (end - 1) + "/" + total }, body: file.slice(start, end) })
+        .then(function (r) {
+          if (r.status === 308) { onProgress(end / total * 100); return step(end); }
+          if (r.ok) { onProgress(100); return; }
+          throw new Error("업로드 실패 (" + r.status + ")");
+        });
     }
     return step(0);
   }
-
   function uploadAll(list) {
-    var pw = $("pw").value;
-    if (!API) { say("저장소가 아직 연결되지 않았어요.", true); return; }
-    if (!pw) { say("먼저 비밀번호를 입력해 주세요.", true); $("pw").focus(); return; }
-    var chain = Promise.resolve();
+    var chain = Promise.resolve(), here = cur;
     list.forEach(function (f) {
       chain = chain.then(function () {
         var row = document.createElement("div");
         row.innerHTML = esc(f.name) + '<progress max="100" value="0"></progress>';
         $("prog").appendChild(row);
-        return call({ action: "init", pw: pw, name: f.name, size: f.size, mime: f.type || "application/octet-stream", origin: location.origin })
-          .then(function (j) { return putChunks(j.url, f, function (p) { row.querySelector("progress").value = p; }); })
+        var p = { action: "init", name: f.name, size: f.size, mime: f.type || "application/octet-stream", origin: location.origin };
+        if (here) p.parent = here;
+        return call(p)
+          .then(function (j) { return putChunks(j.url, f, function (v) { row.querySelector("progress").value = v; }); })
           .then(function () { row.remove(); })
           .catch(function (e) { row.textContent = f.name + " — 실패: " + e.message; row.className = "msg err"; });
       });
     });
     chain.then(load);
   }
-
   $("pick").onclick = function () { $("file").click(); };
   $("file").onchange = function (e) { uploadAll(Array.prototype.slice.call(e.target.files)); e.target.value = ""; };
-  $("refresh").onclick = load;
-  $("q").oninput = render;
   var drop = $("drop");
   ["dragenter","dragover"].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.add("over"); }); });
   ["dragleave","drop"].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.remove("over"); }); });
   drop.addEventListener("drop", function (e) { uploadAll(Array.prototype.slice.call(e.dataTransfer.files)); });
 
-  $("list").addEventListener("click", function (e) {
-    var b = e.target.closest("button[data-id]"); if (!b) return;
-    var f = files.filter(function (x) { return x.id === b.dataset.id; })[0];
-    if (!$("pw").value) { say("삭제하려면 비밀번호를 입력해 주세요.", true); return; }
-    if (!confirm("'" + f.name + "' 파일을 삭제할까요?")) return;
-    call({ action: "del", id: f.id, pw: $("pw").value }).then(load).catch(function (e) { say(e.message, true); });
-  });
-
-  load();
+  /* ---- 시작: 저장된 비밀번호가 있으면 바로 들어가고, 없으면 잠금 화면 ---- */
+  var saved = ""; try { saved = localStorage.getItem("boardPw") || ""; } catch (e) {}
+  if (saved) tryLogin(saved, true); else lock();
 </script>
 </body>
 </html>
