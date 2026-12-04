@@ -46,6 +46,28 @@
   .task.err .pct, .task.err .detail { color:var(--danger); }
   .task.done .fill { background:#5c7f63; width:100%; animation:none; }
   @keyframes slide { 0% { margin-left:-40%; } 100% { margin-left:100%; } }
+
+  .modal { position:fixed; left:0; top:0; right:0; bottom:0; z-index:100; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; padding:20px; }
+  .modal .box { background:var(--surface); color:var(--ink); border-radius:22px; padding:28px; width:480px; max-width:100%; }
+  .modal h3 { margin:0 0 8px; font-size:26px; }
+  .modal p { margin:0 0 16px; color:var(--ink-soft); font-size:18px; overflow-wrap:anywhere; }
+  .modal input { font:inherit; width:100%; height:56px; padding:0 20px; border-radius:999px; border:1px solid var(--border); background:var(--bg); color:var(--ink); text-align:center; }
+  .modal .mmsg { color:var(--danger); min-height:26px; margin:8px 0; font-size:17px; text-align:center; }
+  .modal .row { display:flex; }
+  .modal .row .btn { flex:1; justify-content:center; height:56px; margin:0 5px; }
+  .viewer { position:fixed; left:0; top:0; right:0; bottom:0; z-index:90; background:#2b2e33; display:flex; flex-direction:column; }
+  .vbar { display:flex; align-items:center; flex-wrap:wrap; padding:8px 12px; background:var(--surface); border-bottom:1px solid var(--border); }
+  .vbar .btn { height:48px; padding:0 16px; margin:3px 4px; }
+  .vbar .name { font-weight:700; flex:1; min-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin:0 8px; }
+  .vbar .pg { display:inline-flex; align-items:center; font-size:20px; margin:0 6px; }
+  .vbar .pg input { font:inherit; width:72px; height:44px; text-align:center; border-radius:12px; border:1px solid var(--border); background:var(--bg); color:var(--ink); margin-right:6px; }
+  .vbar .zoom { font-size:18px; min-width:56px; text-align:center; color:var(--ink-soft); }
+  .vbody { flex:1; overflow:auto; position:relative; text-align:center; -webkit-overflow-scrolling:touch; }
+  .vbody canvas, .vbody img { background:#fff; margin:12px auto; display:block; max-width:none; box-shadow:0 4px 20px rgba(0,0,0,.4); }
+  .vbody img { max-width:calc(100% - 24px); max-height:calc(100% - 24px); object-fit:contain; }
+  .vload { position:absolute; left:50%; top:50%; width:420px; max-width:90%; margin-left:-210px; margin-top:-40px; color:#fff; font-size:20px; }
+  .vload .track { height:14px; background:rgba(255,255,255,.25); border-radius:999px; overflow:hidden; margin-top:12px; }
+  .vload .fill { height:100%; width:0; background:#fff; border-radius:999px; }
   ul.files { list-style:none; padding:0; margin:0; display:grid; gap:12px; grid-template-columns:repeat(auto-fill, minmax(440px, 1fr)); }
   ul.dirs { list-style:none; padding:0; margin:0 0 16px; display:grid; gap:12px; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); }
   li.file.dir { position:relative; flex-direction:column; flex-wrap:nowrap; justify-content:center; text-align:center; min-height:150px; padding:18px 12px; gap:6px; }
@@ -123,6 +145,41 @@
   </div>
 </div>
 
+<div class="modal" id="modal" hidden>
+  <form class="box" id="mForm">
+    <h3 id="mTitle"></h3>
+    <p id="mText"></p>
+    <input type="password" id="mPw" placeholder="비밀번호 다시 입력" autocomplete="off">
+    <div class="mmsg" id="mMsg"></div>
+    <div class="row">
+      <button type="button" class="btn" id="mCancel">취소</button>
+      <button type="submit" class="btn primary" id="mOk">확인</button>
+    </div>
+  </form>
+</div>
+
+<div class="viewer" id="viewer" hidden>
+  <div class="vbar">
+    <button type="button" class="btn" id="vClose">✕ 닫기</button>
+    <span class="name" id="vName"></span>
+    <span id="vPdfCtl">
+      <button type="button" class="btn" id="vPrev">◀ 이전</button>
+      <span class="pg"><input type="number" id="vNum" min="1"> / <b id="vTotal" style="margin-left:6px"></b></span>
+      <button type="button" class="btn" id="vNext">다음 ▶</button>
+      <button type="button" class="btn" id="vOut">－</button>
+      <span class="zoom" id="vZoom">100%</span>
+      <button type="button" class="btn" id="vIn">＋</button>
+      <button type="button" class="btn" id="vFit">맞춤</button>
+    </span>
+    <button type="button" class="btn primary" id="vDl">다운로드</button>
+  </div>
+  <div class="vbody" id="vBody">
+    <div class="vload" id="vLoad"><div id="vLoadTxt">불러오는 중…</div><div class="track"><div class="fill" id="vFill"></div></div></div>
+    <canvas id="vCanvas" hidden></canvas>
+    <img id="vImg" alt="" hidden>
+  </div>
+</div>
+
 <script>
   // Apps Script 웹 앱 주소 (apps-script/Code.gs 배포 주소)
   var API = "https://script.google.com/macros/s/AKfycbxlT1BXULr8AZWoj84efFV4swtAobFEZCfa8d9cM_48ggSIqEEzP06rifcQIKEROHH3/exec";
@@ -148,12 +205,12 @@
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]; }); }
   function say(t, err) { $("msg").textContent = t || ""; $("msg").className = "msg" + (err ? " err" : ""); }
 
-  function call(params) {
-    params.pw = pw;
+  function call(params, pwOverride) {
+    params.pw = pwOverride || pw;
     var qs = Object.keys(params).map(function (k) { return k + "=" + encodeURIComponent(params[k]); }).join("&");
     return fetch(API + "?" + qs).then(function (r) { return r.json(); }).then(function (j) {
       if (j.error) {
-        if (j.error.indexOf("비밀번호") >= 0) lock("비밀번호가 바뀌었어요. 다시 입력해 주세요.");
+        if (j.error.indexOf("비밀번호") >= 0 && !pwOverride) lock("비밀번호가 바뀌었어요. 다시 입력해 주세요.");
         throw new Error(j.error);
       }
       return j;
@@ -201,7 +258,7 @@
       return '<li class="file"><span class="ico">' + icon(f.name) + '</span>' +
         '<div class="meta"><div class="name">' + esc(f.name) + '</div>' +
         '<div class="sub">' + size(f.size) + ' · ' + new Date(f.updated).toLocaleString("ko-KR") + '</div></div>' +
-        '<a class="btn sm" href="https://drive.google.com/file/d/' + f.id + '/view" target="_blank" rel="noopener">열기</a>' +
+        '<button class="btn sm" data-open="' + f.id + '" type="button">열기</button>' +
         '<a class="btn sm primary" data-dl="' + f.id + '" href="https://drive.google.com/uc?export=download&id=' + f.id + '">다운로드</a>' +
         '<button class="btn sm danger" data-del="' + f.id + '" data-kind="파일" type="button">삭제</button></li>';
     }).join("");
@@ -216,21 +273,180 @@
   }
   $("refresh").onclick = load;
 
+  /* ---- 비밀번호 재확인 창 (삭제용) ---- */
+  function verify(v) {
+    return fetch(API + "?action=auth&pw=" + encodeURIComponent(v)).then(function (r) { return r.json(); })
+      .then(function (j) { if (j.error) throw new Error(j.error); });
+  }
+  function confirmWithPw(title, text, okLabel) {
+    return new Promise(function (resolve) {
+      $("mTitle").textContent = title; $("mText").textContent = text; $("mOk").textContent = okLabel;
+      $("mPw").value = ""; $("mMsg").textContent = ""; $("modal").hidden = false; $("mPw").focus();
+      function close(v) { $("modal").hidden = true; $("mCancel").onclick = null; $("mForm").onsubmit = null; resolve(v); }
+      $("mCancel").onclick = function () { close(null); };
+      $("mForm").onsubmit = function (e) {
+        e.preventDefault();
+        var v = $("mPw").value; if (!v) return;
+        $("mOk").disabled = true;
+        verify(v).then(function () { $("mOk").disabled = false; close(v); },
+          function (err) { $("mOk").disabled = false; $("mMsg").textContent = err.message; $("mPw").value = ""; $("mPw").focus(); });
+      };
+    });
+  }
+
+  /* ---- 파일 내려받기 (진행률 표시) ---- */
+  function fileById(id) { return data.files.filter(function (x) { return x.id === id; })[0]; }
+  function dlUrl(f) { return "https://drive.usercontent.google.com/download?id=" + f.id + "&export=download&confirm=t"; }
+  function fetchFile(f, onProgress) {
+    return new Promise(function (resolve, reject) {
+      var x = new XMLHttpRequest();
+      x.open("GET", dlUrl(f)); x.responseType = "arraybuffer";
+      x.onprogress = function (e) { onProgress(e.loaded, e.lengthComputable && e.total ? e.total : Number(f.size) || 0); };
+      x.onload = function () {
+        var ct = x.getResponseHeader("Content-Type") || "";
+        if (x.status >= 200 && x.status < 300 && ct.indexOf("text/html") < 0) resolve(x.response);
+        else reject(new Error("direct"));
+      };
+      x.onerror = function () { reject(new Error("direct")); };
+      x.send();
+    });
+  }
+  function saveBlob(buf, f) {
+    var blob = new Blob([buf], { type: f.mime || "application/octet-stream" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = f.name; document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 15000);
+  }
+  function download(f) {
+    var t = task("⬇️ " + f.name, "", "📂 " + data.path.map(function (p) { return p.name; }).join(" › "));
+    var t0 = Date.now();
+    return fetchFile(f, function (done, total) {
+      var pct = total ? Math.min(100, Math.floor(done / total * 100)) : 0;
+      var sec = (Date.now() - t0) / 1000, speed = sec > 0.5 ? done / sec : 0;
+      t.set(pct, size(done) + (total ? " / " + size(total) : "") + (speed ? " · " + size(speed) + "/초" : ""));
+    }).then(function (buf) { saveBlob(buf, f); t.done("다운로드 완료", 3000); })
+      .catch(function () { t.text("직접 받을 수 없어 구글 다운로드로 전환해요…"); setTimeout(function () { t.done("요청 완료", 800); }, 1500); location.href = "https://drive.google.com/uc?export=download&id=" + f.id; });
+  }
+
+  /* ---- 자료 보기 (PDF·이미지) ---- */
+  var PDFJS_URL = "https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/legacy/build/pdf.min.js";
+  var PDFJS_WORKER = "https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/legacy/build/pdf.worker.min.js";
+  var pdfReady = null;
+  function loadPdfJs() {
+    if (window.pdfjsLib) return Promise.resolve();
+    if (!pdfReady) pdfReady = new Promise(function (res, rej) {
+      var sc = document.createElement("script"); sc.src = PDFJS_URL;
+      sc.onload = function () { window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; res(); };
+      sc.onerror = function () { pdfReady = null; rej(new Error("뷰어를 불러오지 못했어요")); };
+      document.head.appendChild(sc);
+    });
+    return pdfReady;
+  }
+  var V = { f: null, doc: null, page: 1, zoom: 1, token: 0, imgUrl: null, rendering: false, pending: false };
+
+  function closeViewer() {
+    V.token++; $("viewer").hidden = true;
+    if (V.doc) { try { V.doc.destroy(); } catch (e) {} V.doc = null; }
+    if (V.imgUrl) { URL.revokeObjectURL(V.imgUrl); V.imgUrl = null; }
+    $("vImg").removeAttribute("src");
+  }
+  function renderPage() {
+    if (!V.doc) return;
+    if (V.rendering) { V.pending = true; return; }
+    V.rendering = true;
+    var token = V.token;
+    V.doc.getPage(V.page).then(function (page) {
+      var body = $("vBody"), base = page.getViewport({ scale: 1 });
+      var fit = Math.min((body.clientWidth - 24) / base.width, (body.clientHeight - 24) / base.height);
+      var vp = page.getViewport({ scale: fit * V.zoom });
+      var dpr = Math.min(window.devicePixelRatio || 1, 2), cv = $("vCanvas");
+      cv.width = Math.floor(vp.width * dpr); cv.height = Math.floor(vp.height * dpr);
+      cv.style.width = Math.floor(vp.width) + "px"; cv.style.height = Math.floor(vp.height) + "px";
+      var ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return page.render({ canvasContext: ctx, viewport: vp }).promise;
+    }).catch(function () {}).then(function () {
+      V.rendering = false;
+      if (token !== V.token) return;
+      $("vNum").value = V.page; $("vZoom").textContent = Math.round(V.zoom * 100) + "%";
+      if (V.pending) { V.pending = false; renderPage(); }
+    });
+  }
+  function goPage(n) {
+    if (!V.doc) return; n = Math.max(1, Math.min(V.doc.numPages, n));
+    V.page = n; $("vBody").scrollTop = 0; renderPage();
+  }
+  function setZoom(z) { V.zoom = Math.max(0.5, Math.min(4, z)); renderPage(); }
+
+  function openFile(f) {
+    var isPdf = f.mime === "application/pdf" || /\.pdf$/i.test(f.name);
+    var isImg = /^image\//.test(f.mime || "") || /\.(png|jpe?g|gif|webp)$/i.test(f.name);
+    if (!isPdf && !isImg) { window.open("https://drive.google.com/file/d/" + f.id + "/view", "_blank"); return; }
+    V.f = f; V.doc = null; V.page = 1; V.zoom = 1; V.token++; V.rendering = false; V.pending = false;
+    var token = V.token;
+    $("vName").textContent = f.name; $("vPdfCtl").style.display = isPdf ? "" : "none";
+    $("vCanvas").hidden = true; $("vImg").hidden = true; $("vLoad").hidden = false;
+    $("vFill").style.width = "0%"; $("vLoadTxt").textContent = "불러오는 중… 0%"; $("viewer").hidden = false;
+    var t0 = Date.now();
+    fetchFile(f, function (done, total) {
+      var pct = total ? Math.min(100, Math.floor(done / total * 100)) : 0;
+      $("vFill").style.width = pct + "%";
+      $("vLoadTxt").textContent = "불러오는 중… " + pct + "% (" + size(done) + (total ? " / " + size(total) : "") + ")";
+    }).then(function (buf) {
+      if (token !== V.token) return;
+      if (isImg) {
+        V.imgUrl = URL.createObjectURL(new Blob([buf], { type: f.mime || "image/jpeg" }));
+        $("vImg").src = V.imgUrl; $("vImg").hidden = false; $("vLoad").hidden = true; return;
+      }
+      $("vLoadTxt").textContent = "페이지 준비 중…";
+      return loadPdfJs().then(function () { return window.pdfjsLib.getDocument({ data: buf }).promise; })
+        .then(function (doc) {
+          if (token !== V.token) { doc.destroy(); return; }
+          V.doc = doc; $("vTotal").textContent = doc.numPages; $("vNum").max = doc.numPages;
+          $("vLoad").hidden = true; $("vCanvas").hidden = false; renderPage();
+        });
+    }).catch(function (e) {
+      if (token !== V.token) return;
+      $("vLoadTxt").textContent = "열지 못했어요. 구글 드라이브 화면으로 열어 볼게요.";
+      setTimeout(function () { if (token === V.token) { closeViewer(); window.open("https://drive.google.com/file/d/" + f.id + "/view", "_blank"); } }, 1800);
+    });
+  }
+  $("vClose").onclick = closeViewer;
+  $("vPrev").onclick = function () { goPage(V.page - 1); };
+  $("vNext").onclick = function () { goPage(V.page + 1); };
+  $("vIn").onclick = function () { setZoom(V.zoom + 0.25); };
+  $("vOut").onclick = function () { setZoom(V.zoom - 0.25); };
+  $("vFit").onclick = function () { V.zoom = 1; $("vBody").scrollLeft = 0; renderPage(); };
+  $("vNum").onchange = function () { goPage(parseInt($("vNum").value, 10) || 1); };
+  $("vDl").onclick = function () { if (V.f) download(V.f); };
+  document.addEventListener("keydown", function (e) {
+    if ($("viewer").hidden) return;
+    if (e.key === "Escape") closeViewer();
+    else if (e.key === "ArrowRight" || e.key === "PageDown") goPage(V.page + 1);
+    else if (e.key === "ArrowLeft" || e.key === "PageUp") goPage(V.page - 1);
+  });
+  (function () { var sx = 0, sy = 0, b = $("vBody");
+    b.addEventListener("touchstart", function (e) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    b.addEventListener("touchend", function (e) {
+      if (V.zoom > 1.01 || !V.doc) return;
+      var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+      if (Math.abs(dx) > 90 && Math.abs(dx) > Math.abs(dy) * 1.5) goPage(V.page + (dx < 0 ? 1 : -1));
+    }, { passive: true }); })();
+  window.addEventListener("resize", function () { if (!$("viewer").hidden) renderPage(); });
+
   document.addEventListener("click", function (e) {
+    var op = e.target.closest("[data-open]");
+    if (op) { var of = fileById(op.dataset.open); if (of) openFile(of); return; }
     var dl = e.target.closest("[data-dl]");
-    if (dl) {
-      // 구글이 내려받기 진행률을 페이지에 알려주지 않아서, 실제 전송은 브라우저가 처리하고 여기서는 요청 상태를 보여준다.
-      var nm = dl.closest("li").querySelector(".name").textContent;
-      var t = task("⬇️ " + nm, "dl"); t.text("다운로드 요청 중…");
-      setTimeout(function () { t.text("브라우저 다운로드 표시줄에서 진행률을 확인하세요"); }, 2500);
-      setTimeout(function () { t.done("요청 완료", 600); }, 9000);
-    }
+    if (dl) { e.preventDefault(); var df = fileById(dl.dataset.dl); if (df) download(df); return; }
     var del = e.target.closest("[data-del]");
     if (del) {
       e.stopPropagation();
       var kind = del.dataset.kind, name = del.closest("li").querySelector(".name").textContent;
-      var msg = kind === "폴더" ? "'" + name + "' 폴더와 안의 모든 파일을 삭제할까요?" : "'" + name + "' 파일을 삭제할까요?";
-      if (confirm(msg)) call({ action: "del", id: del.dataset.del }).then(load).catch(function (er) { say(er.message, true); });
+      var msg = kind === "폴더" ? "'" + name + "' 폴더와 안의 모든 파일이 삭제돼요." : "'" + name + "' 파일이 삭제돼요.";
+      confirmWithPw("삭제하려면 비밀번호를 한 번 더 입력하세요", msg, "삭제").then(function (v) {
+        if (!v) return;
+        return call({ action: "del", id: del.dataset.del }, v).then(load);
+      }).catch(function (er) { say(er.message, true); });
       return;
     }
     var go = e.target.closest("[data-go]");
