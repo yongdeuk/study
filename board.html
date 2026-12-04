@@ -112,7 +112,7 @@
 
 <div class="wrap" id="app" hidden>
   <header>
-    <h1>📚 전자칠판 자료실</h1>
+    <h1>📚 전자칠판 자료실 <small style="font-size:14px;color:var(--ink-soft);font-weight:400">v4</small></h1>
     <button class="btn" id="newdir" type="button">📁 새 폴더</button>
     <button class="btn primary" id="pick" type="button">⬆️ 파일 올리기</button>
     <input type="file" id="file" multiple hidden>
@@ -174,7 +174,7 @@
     <button type="button" class="btn primary" id="vDl">다운로드</button>
   </div>
   <div class="vbody" id="vBody">
-    <div class="vload" id="vLoad"><div id="vLoadTxt">불러오는 중…</div><div class="track"><div class="fill" id="vFill"></div></div></div>
+    <div class="vload" id="vLoad"><div id="vLoadTxt">불러오는 중…</div><div class="track"><div class="fill" id="vFill"></div></div><div id="vErr" style="display:none;margin-top:16px;font-size:16px;line-height:1.5;word-break:break-all"></div><a class="btn" id="vGoogle" target="_blank" rel="noopener" style="display:none;margin-top:14px;color:var(--ink)">구글 드라이브 화면으로 열기</a></div>
     <canvas id="vCanvas" hidden></canvas>
     <img id="vImg" alt="" hidden>
   </div>
@@ -387,6 +387,8 @@
     $("vCanvas").hidden = true; $("vImg").hidden = true; $("vLoad").hidden = false;
     $("vFill").style.width = "0%"; $("vLoadTxt").textContent = "불러오는 중… 0%"; $("viewer").hidden = false;
     var t0 = Date.now();
+    var stage = "파일 받기";
+    $("vErr").style.display = "none"; $("vGoogle").style.display = "none"; $("vFill").parentNode.style.display = "";
     fetchFile(f, function (done, total) {
       var pct = total ? Math.min(100, Math.floor(done / total * 100)) : 0;
       $("vFill").style.width = pct + "%";
@@ -397,17 +399,22 @@
         V.imgUrl = URL.createObjectURL(new Blob([buf], { type: f.mime || "image/jpeg" }));
         $("vImg").src = V.imgUrl; $("vImg").hidden = false; $("vLoad").hidden = true; return;
       }
-      $("vLoadTxt").textContent = "페이지 준비 중…";
-      return loadPdfJs().then(function () { return window.pdfjsLib.getDocument({ data: buf }).promise; })
+      stage = "뷰어 불러오기"; $("vLoadTxt").textContent = "뷰어 준비 중…";
+      return loadPdfJs().then(function () { stage = "PDF 해석"; $("vLoadTxt").textContent = "페이지 준비 중…"; return window.pdfjsLib.getDocument({ data: buf }).promise; })
         .then(function (doc) {
           if (token !== V.token) { doc.destroy(); return; }
+          stage = "화면 그리기";
           V.doc = doc; $("vTotal").textContent = doc.numPages; $("vNum").max = doc.numPages;
           $("vLoad").hidden = true; $("vCanvas").hidden = false; renderPage();
         });
     }).catch(function (e) {
       if (token !== V.token) return;
-      $("vLoadTxt").textContent = "열지 못했어요. 구글 드라이브 화면으로 열어 볼게요.";
-      setTimeout(function () { if (token === V.token) { closeViewer(); window.open("https://drive.google.com/file/d/" + f.id + "/view", "_blank"); } }, 1800);
+      var m = (navigator.userAgent.match(/Chrome\/([\d.]+)/) || [])[1] || navigator.userAgent.slice(0, 60);
+      $("vLoadTxt").textContent = "열지 못했어요.";
+      $("vFill").parentNode.style.display = "none";
+      $("vErr").textContent = "단계: " + stage + " / 이유: " + (e && e.message ? e.message : e) + " / Chrome " + m;
+      $("vErr").style.display = "block";
+      $("vGoogle").href = "https://drive.google.com/file/d/" + f.id + "/view"; $("vGoogle").style.display = "inline-flex";
     });
   }
   $("vClose").onclick = closeViewer;
